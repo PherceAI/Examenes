@@ -2,6 +2,7 @@ import {redirect} from 'next/navigation';
 import {ExamGame, type GameStep} from '@/components/exam-game';
 import {requireEmployee} from '@/lib/auth';
 import {readDb} from '@/lib/db';
+import {ESCALA, opcionDePuntaje} from '@/lib/bienestar';
 import {attemptOf, examWindow, monthName} from '@/lib/exam';
 
 export const dynamic = 'force-dynamic';
@@ -16,7 +17,20 @@ export default async function ExamenPage() {
   if (!w.open) redirect('/empleado');
 
   // Al cliente solo se le manda la respuesta correcta de las preguntas ya comprobadas (bloqueadas).
+  // Orden: «¿Cómo estás?» (sin nota) → temas con nota → «Sobre ti».
   const steps: GameStep[] = [
+    ...(a.bienestarPreguntas || []).map((q) => {
+      const v = a.bienestar?.[q.id];
+      return {
+        kind: 'bienestar' as const,
+        id: q.id,
+        seccion: '¿Cómo estás?',
+        tipo: 'escala' as const,
+        texto: q.texto,
+        opciones: ESCALA,
+        hecho: v === undefined ? undefined : {elegida: opcionDePuntaje(v)},
+      };
+    }),
     ...a.preguntas.map((q) => {
       const elegida = a.respuestas[q.id];
       return {

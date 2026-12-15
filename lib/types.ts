@@ -44,6 +44,15 @@ export interface SelfEvalQuestion {
   orden: number;
 }
 
+/** Pregunta del chequeo «¿Cómo estás?» (lib/bienestar.ts). */
+export interface BienestarPregunta {
+  id: string;
+  texto: string;
+  grupo: 'oms5' | 'trabajo';
+  /** La de estrés: más es peor. */
+  invertida?: boolean;
+}
+
 /** Pregunta congelada al iniciar el intento: editar el banco después no altera la nota. */
 export interface FrozenQuestion {
   id: string;
@@ -71,6 +80,10 @@ export interface Attempt {
   enviado?: string;
   preguntas: FrozenQuestion[];
   autoevalPreguntas: {id: string; texto: string}[];
+  /** «¿Cómo estás?» (desde dic 2026; los intentos anteriores no lo tienen). */
+  bienestarPreguntas?: BienestarPregunta[];
+  /** Puntaje de 0 (Nunca) a 5 (Todo el tiempo) por pregunta. */
+  bienestar?: Record<string, number>;
   respuestas: Record<string, number>;
   autoeval: Record<string, boolean>;
   votoAmable?: string | null;
@@ -104,4 +117,6 @@ export interface Database {
   intentos: Attempt[];
   premios: Award[];
   ajustes: Settings;
+  /** Paquetes de preguntas ya sumados (ver PAQUETES en lib/banco.ts). */
+  paquetes?: string[];
 }

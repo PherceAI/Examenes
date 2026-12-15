@@ -17,6 +17,7 @@ import {
   startSession,
 } from '@/lib/auth';
 import {AREAS} from '@/lib/areas';
+import {BIENESTAR, ESCALA} from '@/lib/bienestar';
 import {MAX_PREGUNTAS_POR_TEMA} from '@/lib/banco';
 import {newId, readDb, updateDb} from '@/lib/db';
 import {attemptOf, examWindow, freezeQuestions, grade} from '@/lib/exam';
@@ -86,6 +87,8 @@ export async function iniciarExamen() {
       actualizado: now,
       preguntas: freezeQuestions(db, emp),
       autoevalPreguntas: [...db.autoeval].sort((a, b) => a.orden - b.orden).map(({id, texto}) => ({id, texto})),
+      bienestarPreguntas: structuredClone(BIENESTAR),
+      bienestar: {},
       respuestas: {},
       autoeval: {},
       contradicciones: {},
@@ -94,7 +97,7 @@ export async function iniciarExamen() {
   redirect('/empleado/examen');
 }
 
-export type AnswerKind = 'pregunta' | 'autoeval' | 'voto';
+export type AnswerKind = 'pregunta' | 'autoeval' | 'bienestar' | 'voto';
 
 export type AnswerResult = {error?: string; ok?: boolean; correcta?: number; elegida?: number};
 
@@ -116,6 +119,10 @@ export async function guardarRespuesta(kind: AnswerKind, key: string, value: num
       a.respuestas[key] = value;
       a.actualizado = new Date().toISOString();
       return {ok: true, correcta: q.correcta, elegida: value};
+    } else if (kind === 'bienestar') {
+      const ok = a.bienestarPreguntas?.some((p) => p.id === key) && typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < ESCALA.length;
+      if (!ok) return {error: 'Respuesta no válida.'};
+      (a.bienestar ??= {})[key] = value;
     } else if (kind === 'autoeval') {
       if (!a.autoevalPreguntas.some((p) => p.id === key) || typeof value !== 'boolean') return {error: 'Respuesta no válida.'};
       a.autoeval[key] = value;
@@ -138,7 +145,8 @@ export async function enviarExamen(): Promise<{error?: string}> {
     if (!a) return {error: 'No hay examen iniciado.'};
     if (a.enviado) return {};
     const faltan = a.preguntas.filter((q) => a.respuestas[q.id] === undefined).length +
-      a.autoevalPreguntas.filter((q) => a.autoeval[q.id] === undefined).length;
+      a.autoevalPreguntas.filter((q) => a.autoeval[q.id] === undefined).length +
+      (a.bienestarPreguntas || []).filter((q) => a.bienestar?.[q.id] === undefined).length;
     if (faltan > 0) return {error: `Te faltan ${faltan} respuestas.`};
     const g = grade(a);
     a.nota = g.nota;

@@ -1,6 +1,6 @@
 import {promises as fs} from 'fs';
 import path from 'path';
-import {AUTOEVAL_INICIAL, PREGUNTAS_INICIALES, TEMAS_INICIALES} from './banco';
+import {AUTOEVAL_INICIAL, PAQUETES, PREGUNTAS_INICIALES, TEMAS_INICIALES} from './banco';
 import type {Database} from './types';
 
 // Base de datos en un solo archivo JSON dentro del volumen persistente (/data en Coolify).
@@ -22,12 +22,29 @@ function emptyDb(): Database {
   };
 }
 
+/** Suma los paquetes de preguntas que la base todavía no tiene, al inicio o al final del orden de temas.
+ *  Se aplica al leer; queda guardado con la siguiente escritura. Un paquete se suma una sola vez. */
+export function aplicarPaquetes(db: Database): Database {
+  db.paquetes ??= [];
+  for (const p of PAQUETES) {
+    if (db.paquetes.includes(p.id)) continue;
+    const nuevos = p.temas.filter((t) => !db.temas.some((x) => x.id === t.id));
+    let orden = p.alInicio ? Math.min(1, ...db.temas.map((t) => t.orden)) - nuevos.length - 1 : Math.max(0, ...db.temas.map((t) => t.orden));
+    for (const t of nuevos) db.temas.push({...structuredClone(t), orden: ++orden});
+    for (const q of p.preguntas) {
+      if (!db.preguntas.some((x) => x.id === q.id)) db.preguntas.push(structuredClone(q));
+    }
+    db.paquetes.push(p.id);
+  }
+  return db;
+}
+
 export async function readDb(): Promise<Database> {
   try {
     const raw = await fs.readFile(FILE, 'utf8');
-    return JSON.parse(raw) as Database;
+    return aplicarPaquetes(JSON.parse(raw) as Database);
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return emptyDb();
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return aplicarPaquetes(emptyDb());
     throw err;
   }
 }

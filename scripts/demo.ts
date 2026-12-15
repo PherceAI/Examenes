@@ -1,6 +1,7 @@
 // Datos de DEMOSTRACIÓN solo para el entorno local (data-local). Nunca correr en producción.
 // Uso: npm run demo
 import {hashPin} from '../lib/auth';
+import {BIENESTAR} from '../lib/bienestar';
 import {updateDb} from '../lib/db';
 import {freezeQuestions, grade, shiftMonth, currentMonth} from '../lib/exam';
 import type {AreaId, Attempt, Employee} from '../lib/types';
@@ -50,6 +51,8 @@ async function main() {
     db.empleados.push(...emps);
 
     const skill = emps.map(() => 0.6 + rand() * 0.38);
+    // Ánimo de base (0–5) de cada uno; dos personas pasan un mal momento para ver los avisos.
+    const animo = emps.map((_, i) => (i === 4 ? 1.6 : i === 9 ? 2.4 : 2.8 + rand() * 1.8));
     for (let k = -4; k <= 0; k++) {
       const mes = shiftMonth(cur, k);
       emps.forEach((emp, i) => {
@@ -79,6 +82,13 @@ async function main() {
           autoeval,
           votoAmable: sinTerminar || mates.length === 0 ? undefined : mates[Math.floor(rand() * mates.length)].id,
           contradicciones: {},
+          bienestarPreguntas: structuredClone(BIENESTAR),
+          bienestar: Object.fromEntries(
+            BIENESTAR.map((q) => {
+              const v = Math.max(0, Math.min(5, Math.round(animo[i] + k * 0.15 + (rand() - 0.5) * 1.6)));
+              return [q.id, q.invertida ? 5 - v : v];
+            })
+          ),
         };
         if (!sinTerminar) {
           const g = grade(a);

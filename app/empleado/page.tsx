@@ -109,7 +109,7 @@ export default async function EmpleadoHome() {
                   <p className="text-[15px] leading-relaxed text-ink-2">
                     {actual
                       ? `Llevas ${respondidas} de ${actual.preguntas.length} preguntas. Tu avance está guardado.`
-                      : `${temas.length} temas, ${totalPreguntas} preguntas, unos 8 minutos. Sabrás al instante si acertaste.`}
+                      : `Primero, «¿Cómo estás?»: 1 minuto y sin nota. Luego ${temas.length} temas y ${totalPreguntas} preguntas; sabrás al instante si acertaste.`}
                   </p>
                   {actual ? (
                     <Link href="/empleado/examen" className="btn-game btn-game-accent mt-5 w-full">

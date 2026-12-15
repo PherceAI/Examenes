@@ -9,12 +9,13 @@ const dir = mkdtempSync(path.join(tmpdir(), 'eval-test-'));
 process.env.DATA_DIR = dir;
 after(() => rmSync(dir, {recursive: true, force: true}));
 
-const {AUTOEVAL_INICIAL, MAX_PREGUNTAS_POR_TEMA, PREGUNTAS_INICIALES, TEMAS_INICIALES} = await import('../lib/banco');
-const {readDb, updateDb} = await import('../lib/db');
+const {AUTOEVAL_INICIAL, MAX_PREGUNTAS_POR_TEMA, PAQUETES, PREGUNTAS_INICIALES, TEMAS_INICIALES} = await import('../lib/banco');
+const {aplicarPaquetes, readDb, updateDb} = await import('../lib/db');
 const exam = await import('../lib/exam');
 const {checkPin, hashPin} = await import('../lib/auth');
 const game = await import('../lib/game');
 const {monthInsights} = await import('../lib/insights');
+const bien = await import('../lib/bienestar');
 type Employee = import('../lib/types').Employee;
 type Attempt = import('../lib/types').Attempt;
 
@@ -70,13 +71,117 @@ describe('Banco de preguntas v1', () => {
   });
 });
 
-describe('Preguntas según el puesto', () => {
-  test('despacho de alimentos rinde 6 temas (35 preguntas), los demás 5 temas (30)', async () => {
+describe('Paquete ARCSA (dic 2026)', () => {
+  const arcsa = PAQUETES.find((p) => p.id === 'arcsa-2026-12')!;
+
+  test('12 preguntas en 2 temas para todo el personal, sin pasar de 6 por tema', () => {
+    assert.equal(arcsa.preguntas.length, 12);
+    assert.equal(arcsa.temas.length, 2);
+    for (const t of arcsa.temas) {
+      assert.deepEqual(t.puestos, []);
+      const n = arcsa.preguntas.filter((q) => q.topicId === t.id).length;
+      assert.ok(n <= MAX_PREGUNTAS_POR_TEMA, `${t.nombre} tiene ${n}`);
+    }
+    for (const q of arcsa.preguntas) {
+      assert.ok(q.correcta >= 0 && q.correcta < q.opciones.length, q.texto);
+      assert.ok(arcsa.temas.some((t) => t.id === q.topicId), q.texto);
+      assert.ok(!PREGUNTAS_INICIALES.some((x) => x.id === q.id), `id repetido ${q.id}`);
+    }
+    const r = (f: string) => {
+      const q = arcsa.preguntas.find((x) => x.texto.includes(f))!;
+      return q.opciones[q.correcta];
+    };
+    assert.equal(r('ropa de trabajo'), 'Limpia y de color claro');
+    assert.equal(r('ascensor'), 'No');
+    assert.equal(r('peligro inminente'), 'Sí');
+  });
+
+  test('se suma una vez a una base que ya tenía datos, antes de todos los temas', () => {
+    const vieja = {
+      version: 1 as const,
+      empleados: [],
+      temas: [...structuredClone(TEMAS_INICIALES), {id: 'tx', nombre: 'Recepción', puestos: ['Recepcionista'], orden: 7}],
+      preguntas: structuredClone(PREGUNTAS_INICIALES),
+      autoeval: [],
+      intentos: [],
+      premios: [],
+      ajustes: {notaMinima: 70, diaDesde: 26, diaHasta: 30, ventana: 'auto' as const},
+    };
+    const db = aplicarPaquetes(vieja);
+    const orden = [...db.temas].sort((a, b) => a.orden - b.orden).map((t) => t.id);
+    assert.deepEqual(orden.slice(0, 3), ['t-arcsa', 't-seguridad', 't-obligaciones']);
+    assert.equal(orden[orden.length - 1], 'tx');
+    assert.equal(db.preguntas.length, 47);
+    aplicarPaquetes(db);
+    assert.equal(db.preguntas.length, 47, 'no se duplica');
+  });
+
+  test('si Gerencia borra el tema, no vuelve a aparecer', () => {
+    const db = aplicarPaquetes({version: 1, empleados: [], temas: [], preguntas: [], autoeval: [], intentos: [], premios: [], ajustes: {notaMinima: 70, diaDesde: 26, diaHasta: 30, ventana: 'auto'}});
+    db.temas = db.temas.filter((t) => t.id !== 't-arcsa');
+    db.preguntas = db.preguntas.filter((q) => q.topicId !== 't-arcsa');
+    aplicarPaquetes(db);
+    assert.equal(db.temas.some((t) => t.id === 't-arcsa'), false);
+  });
+});
+
+describe('«¿Cómo estás?» (bienestar)', () => {
+  const intento = (vals: Record<string, number>): Attempt => ({
+    id: 'b', empleadoId: 'e', mes: '2026-12', iniciado: '', actualizado: '', preguntas: [], autoevalPreguntas: [],
+    bienestarPreguntas: bien.BIENESTAR, bienestar: vals, respuestas: {}, autoeval: {}, contradicciones: {},
+  });
+  const oms = (v: number) => Object.fromEntries(['b1', 'b2', 'b3', 'b4', 'b5'].map((id) => [id, v]));
+
+  test('8 preguntas: 5 de la OMS-5 y 3 del trabajo; la de estrés va invertida', () => {
+    assert.equal(bien.BIENESTAR.length, 8);
+    assert.equal(bien.BIENESTAR.filter((q) => q.grupo === 'oms5').length, 5);
+    assert.deepEqual(bien.BIENESTAR.filter((q) => q.invertida).map((q) => q.id), ['b8']);
+    assert.equal(bien.ESCALA.length, 6);
+  });
+
+  test('la escala va de «Todo el tiempo» = 5 a «Nunca» = 0', () => {
+    assert.equal(bien.puntajeDeOpcion(0), 5);
+    assert.equal(bien.puntajeDeOpcion(5), 0);
+    assert.equal(bien.opcionDePuntaje(bien.puntajeDeOpcion(2)), 2);
+  });
+
+  test('índice OMS-5: suma × 4, solo con las 5 respondidas', () => {
+    assert.equal(bien.indiceBienestar(intento(oms(5))), 100);
+    assert.equal(bien.indiceBienestar(intento(oms(0))), 0);
+    assert.equal(bien.indiceBienestar(intento(oms(3))), 60);
+    const { b5, ...faltaUna } = oms(3);
+    assert.equal(bien.indiceBienestar(intento(faltaUna)), undefined);
+    assert.equal(bien.indiceBienestar({...intento({}), bienestarPreguntas: undefined}), undefined, 'intentos viejos');
+  });
+
+  test('cortes: 50 o menos es bajo, 28 o menos muy bajo', () => {
+    assert.equal(bien.nivelBienestar(52), 'bien');
+    assert.equal(bien.nivelBienestar(48), 'bajo');
+    assert.equal(bien.nivelBienestar(28), 'muy-bajo');
+    assert.equal(bien.nivelBienestar(0), 'muy-bajo');
+  });
+
+  test('clima de trabajo: estrés todo el tiempo cuenta 0; respeto todo el tiempo, 100', () => {
+    const c = bien.climaTrabajo(intento({b6: 5, b7: 2, b8: 5}));
+    assert.deepEqual(c.map((x) => x.pct), [100, 40, 0]);
+  });
+
+  test('las preguntas con nota siguen igual: el bienestar no cambia la nota', async () => {
     const db = await readDb();
-    assert.equal(exam.topicsFor(db, emp('Despacho de alimentos')).length, 6);
-    assert.equal(exam.freezeQuestions(db, emp('Despacho de alimentos')).length, 35);
-    assert.equal(exam.topicsFor(db, emp('Mesero')).length, 5);
-    assert.equal(exam.freezeQuestions(db, emp('Recepcionista', 'recepcion')).length, 30);
+    const preguntas = exam.freezeQuestions(db, emp('Mesero'));
+    const a: Attempt = {...intento(oms(0)), preguntas};
+    for (const q of preguntas) a.respuestas[q.id] = q.correcta;
+    assert.equal(exam.grade(a).nota, 100);
+  });
+});
+
+describe('Preguntas según el puesto', () => {
+  test('despacho de alimentos rinde 8 temas (47 preguntas), los demás 7 temas (42)', async () => {
+    const db = await readDb();
+    assert.equal(exam.topicsFor(db, emp('Despacho de alimentos')).length, 8);
+    assert.equal(exam.freezeQuestions(db, emp('Despacho de alimentos')).length, 47);
+    assert.equal(exam.topicsFor(db, emp('Mesero')).length, 7);
+    assert.equal(exam.freezeQuestions(db, emp('Recepcionista', 'recepcion')).length, 42);
   });
 
   test('al mezclar opciones la respuesta correcta sigue siendo la misma', async () => {
@@ -95,7 +200,7 @@ describe('Preguntas según el puesto', () => {
     const db = await readDb();
     const qs = exam.freezeQuestions(db, emp('Despacho de alimentos'));
     const orden = [...new Set(qs.map((q) => q.topicId))];
-    assert.deepEqual(orden, TEMAS_INICIALES.map((t) => t.id));
+    assert.deepEqual(orden, ['t-arcsa', 't-seguridad', ...TEMAS_INICIALES.map((t) => t.id)]);
   });
 });
 
@@ -111,7 +216,7 @@ describe('Calificación', () => {
     for (const q of a.preguntas) a.respuestas[q.id] = q.correcta;
     const g = exam.grade(a);
     assert.equal(g.nota, 100);
-    assert.equal(g.porTema.length, 6);
+    assert.equal(g.porTema.length, 8);
     assert.ok(g.porTema.every((t) => t.aciertos === t.total));
   });
 
@@ -123,7 +228,7 @@ describe('Calificación', () => {
 
   test('nota proporcional y redondeada: 13 de 30 = 43', async () => {
     const a = await base();
-    const qs = a.preguntas.filter((q) => q.topicId !== 't-despacho');
+    const qs = a.preguntas.filter((q) => TEMAS_INICIALES.some((t) => t.id === q.topicId && t.puestos.length === 0));
     a.preguntas = qs;
     qs.forEach((q, i) => (a.respuestas[q.id] = i < 13 ? q.correcta : (q.correcta + 1) % q.opciones.length));
     assert.equal(exam.grade(a).nota, 43);
@@ -161,9 +266,9 @@ describe('Juego: puntos, rachas y estrellas', () => {
     const a = await base();
     for (const q of a.preguntas) a.respuestas[q.id] = q.correcta;
     const g = game.gameStats(a);
-    assert.equal(g.aciertos, 30);
-    assert.equal(g.mejorRacha, 30);
-    assert.equal(g.puntos, 30 * 10 + 28 * 5);
+    assert.equal(g.aciertos, 42);
+    assert.equal(g.mejorRacha, 42);
+    assert.equal(g.puntos, 42 * 10 + 40 * 5);
   });
 
   test('un error corta la racha', async () => {
@@ -262,10 +367,11 @@ describe('PIN y base de datos', () => {
     assert.equal(db.premios.length, 40);
   });
 
-  test('una base vacía arranca con el banco v1 y sin empleados', async () => {
+  test('una base vacía arranca con el banco v1, el paquete ARCSA y sin empleados', async () => {
     const db = await readDb();
     assert.equal(db.empleados.length, 0);
-    assert.equal(db.preguntas.length, 35);
+    assert.equal(db.preguntas.length, 47);
+    assert.deepEqual(db.paquetes, ['arcsa-2026-12']);
     assert.equal(db.ajustes.notaMinima, 70);
   });
 });

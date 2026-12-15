@@ -1,12 +1,14 @@
 import Link from 'next/link';
 import {AlertTriangle, ArrowUpRight, CheckCircle2, Clock3, Info, UserPlus} from 'lucide-react';
+import {Cambio, colorIndice, NivelPill} from '@/components/bienestar';
 import {GradeColumns, PercentBars, StackedBar, TrendChart} from '@/components/charts';
 import {PageHeader, Panel} from '@/components/manager-shell';
 import {MonthPicker} from '@/components/month-picker';
 import {Avatar, btn, MonthStrip, StatusPill} from '@/components/ui';
 import {AREAS} from '@/lib/areas';
+import {bienestarDelMes, climaDelMes, CORTE_BAJO, NIVEL, tendenciaBienestar} from '@/lib/bienestar';
 import {readDb} from '@/lib/db';
-import {examWindow, monthName, type MonthStatus} from '@/lib/exam';
+import {examWindow, monthName, shiftMonth, type MonthStatus} from '@/lib/exam';
 import {monthInsights, type InsightTone} from '@/lib/insights';
 import {punchMonths} from '@/lib/months';
 import {availableMonths, gradeBuckets, monthRows, monthTrend, questionStats, topicStats} from '@/lib/stats';
@@ -52,6 +54,12 @@ export default async function Resumen({searchParams}: {searchParams: Promise<Rec
   const insights = monthInsights(db, mes);
   const visible = rows.filter((r) => (!area || r.emp.area === area) && (estado === 'todos' || r.status === estado));
   const trend = monthTrend(db, mes, 6);
+  const animo = bienestarDelMes(db, mes);
+  const animoProm = animo.length ? Math.round(animo.reduce((n, r) => n + r.indice, 0) / animo.length) : null;
+  const animoTrend = tendenciaBienestar(db, mes, 6);
+  const animoAntes = animoTrend[animoTrend.length - 2]?.promedio ?? undefined;
+  const conversar = animo.filter((r) => r.nivel !== 'bien');
+  const clima = climaDelMes(db, mes);
 
   const q = (patch: Record<string, string | undefined>) => {
     const p = new URLSearchParams();
@@ -160,6 +168,68 @@ export default async function Resumen({searchParams}: {searchParams: Promise<Rec
               </div>
             </Panel>
           </div>
+        )}
+
+        {rows.length > 0 && (
+          <Panel title="¿Cómo está el equipo?" aside={<span className="text-[13px] text-ink-3">Sin nota · lo responden al empezar</span>}>
+            {animoProm === null ? (
+              <div className="px-5 py-5">
+                <EmptyChart text="Aparece cuando alguien responde «¿Cómo estás?» al empezar el examen del mes." />
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-[minmax(0,1fr)] divide-y divide-line lg:grid-cols-3 lg:divide-x lg:divide-y-0">
+                  <div className="px-5 py-5">
+                    <p className="text-[14px] text-ink-3">Bienestar promedio</p>
+                    <p className={`num mt-1 text-[40px] leading-none font-medium tracking-[-0.05em] ${colorIndice(animoProm)}`}>
+                      {animoProm}
+                      <span className="ml-1.5 text-[16px] font-normal tracking-normal text-ink-3">de 100</span>
+                    </p>
+                    <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-ink-3">
+                      <span>
+                        {animo.length} de {rows.length} respondieron
+                      </span>
+                      <Cambio ahora={animoProm} antes={animoAntes} mesAntes={monthName(shiftMonth(mes, -1))} />
+                    </p>
+                    {clima.length > 0 && (
+                      <div className="mt-5">
+                        <p className="mb-3 text-[13px] text-ink-3">En el trabajo (100 = lo mejor)</p>
+                        <PercentBars items={clima.map((c) => ({key: c.id, label: c.label, pct: c.pct}))} min={CORTE_BAJO} />
+                      </div>
+                    )}
+                  </div>
+                  <div className="px-5 py-5">
+                    <p className="mb-3 text-[14px] text-ink-3">Mes a mes. Bajo la línea, el equipo está con bienestar bajo.</p>
+                    <TrendChart points={animoTrend} min={CORTE_BAJO} minLabel={`Bajo ${CORTE_BAJO}`} what="bienestar" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="px-5 pt-5 text-[14px] text-ink-3">Para conversar</p>
+                    {conversar.length === 0 ? (
+                      <p className="px-5 pb-5 pt-2 text-[15px] text-ink">Nadie salió con bienestar bajo este mes.</p>
+                    ) : (
+                      <ul className="mt-2 divide-y divide-line border-t border-line">
+                        {conversar.map((r) => (
+                          <li key={r.emp.id}>
+                            <Link href={`/gerencia/empleados/${r.emp.id}?mes=${mes}`} className="group flex items-center gap-3 px-5 py-3 transition-colors hover:bg-subtle">
+                              <Avatar nombre={r.emp.nombre} area={r.emp.area} />
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate text-[15px] text-ink">{r.emp.nombre}</span>
+                                <span className="block truncate text-[13px] text-ink-3">{NIVEL[r.nivel].consejo}</span>
+                              </span>
+                              <NivelPill indice={r.indice} />
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </div>
+                <p className="border-t border-line px-5 py-3 text-[12.5px] leading-relaxed text-ink-3">
+                  Índice de bienestar OMS-5, de 0 a 100: {CORTE_BAJO} o menos es bajo. No es un diagnóstico: sirve para notar a tiempo y conversar. No lo use para sancionar; si el personal teme, deja de responder con sinceridad.
+                </p>
+              </>
+            )}
+          </Panel>
         )}
 
         {areas.length > 0 && (

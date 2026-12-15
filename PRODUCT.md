@@ -23,12 +23,14 @@ Monthly staff evaluation. Each month, between the 26th and the 30th, every emplo
 
 - The exam window is from the 26th to the 30th of each month (America/Guayaquil time). There is one attempt per employee per month.
 - Questions are always Yes/No or multiple choice. There are never open answers. There are at most 6 questions per topic.
-- An exam has four parts:
-  - Knowledge, which is scored: general topics for everyone plus the topic for the employee's job.
+- An exam has five parts:
+  - «¿Cómo estás?», first and not scored (since Dec 2026, requested by Gerencia): the WHO-5 well-being index plus 3 work items. Gerencia sees each person and the team, to notice early and talk privately. Never called a "psychological test" on screen.
+  - Knowledge, which is scored: general topics for everyone (including "Control sanitario (ARCSA)" and "Seguridad y emergencias" since Dec 2026, because ARCSA inspects the hotel often) plus the topic for the employee's job.
   - Self-evaluation, Yes/No and not scored. Gerencia can flag an answer as contradicted by records, with a note.
   - "Evalúa tu equipo": pick the kindest coworker.
   - Award criteria (wine sales, guest ratings), which Gerencia enters.
 - Source document: "Evaluacion de personal 2026 noviembre.docx", the regulations of Empresa Hotelera Arguello - Altamirano - Costales C.A.
+- Also: the ARCSA inspection act of 3 Feb 2026 (food service, 18 findings) and the Reglamento de Higiene y Seguridad (Oct 2025).
 
 ## Capabilities and Constraints
 

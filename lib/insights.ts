@@ -1,4 +1,5 @@
 import {AREAS} from './areas';
+import {bienestarDelMes} from './bienestar';
 import {examWindow, monthName, shiftMonth} from './exam';
 import {monthRows, questionStats, topicStats, type Row} from './stats';
 import type {Database} from './types';
@@ -66,6 +67,15 @@ export function monthInsights(db: Database, mes: string): Insight[] {
   }
   if (isCurrent && w.open && pending.length && pending.length <= 5) {
     out.push({tone: 'info', text: `Sin empezar: ${lista(pending.map((r) => r.emp.nombre), 5)}.`, estado: 'pendiente'});
+  }
+
+  // Bienestar («¿Cómo estás?»): primero, porque es lo que pide una acción de persona a persona.
+  const bajos = bienestarDelMes(db, mes).filter((r) => r.nivel !== 'bien');
+  if (bajos.length) {
+    out.push({
+      tone: bajos.some((r) => r.nivel === 'muy-bajo') ? 'bad' : 'wip',
+      text: `${lista(bajos.map((r) => r.emp.nombre))} ${bajos.length === 1 ? 'respondió' : 'respondieron'} «¿Cómo estás?» con bienestar bajo. Conviene conversar con ${bajos.length === 1 ? 'esa persona' : 'ellos'} en privado.`,
+    });
   }
 
   // Nota

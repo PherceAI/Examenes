@@ -1,13 +1,16 @@
 import Link from 'next/link';
 import {notFound} from 'next/navigation';
 import {ArrowLeft, Check, Heart, X} from 'lucide-react';
+import {Cambio, colorIndice, NivelPill} from '@/components/bienestar';
+import {TrendChart} from '@/components/charts';
 import {EmployeeForm} from '@/components/employee-form';
 import {PageHeader, Panel} from '@/components/manager-shell';
 import {ContradictionNote, ReopenAttempt, ToggleActive} from '@/components/profile-actions';
 import {AreaDot, Avatar, MonthStrip, Notice, StatusPill} from '@/components/ui';
 import {areaById} from '@/lib/areas';
+import {CORTE_BAJO, ESCALA, indiceBienestar, NIVEL, nivelBienestar, opcionDePuntaje, tendenciaBienestar} from '@/lib/bienestar';
 import {readDb} from '@/lib/db';
-import {examWindow, formatCedula, monthName, statusFor} from '@/lib/exam';
+import {examWindow, formatCedula, monthName, shiftMonth, statusFor} from '@/lib/exam';
 import {punchMonths} from '@/lib/months';
 import type {FrozenQuestion} from '@/lib/types';
 
@@ -33,6 +36,10 @@ export default async function PerfilEmpleado({
   const votos = db.intentos.filter((i) => i.enviado && i.votoAmable === id);
   const votosPorMes = new Map<string, number>();
   for (const v of votos) votosPorMes.set(v.mes, (votosPorMes.get(v.mes) || 0) + 1);
+
+  const animo = indiceBienestar(sel);
+  const animoAntes = sel ? indiceBienestar(intentos.find((i) => i.mes === shiftMonth(sel.mes, -1))) : undefined;
+  const animoTrend = sel ? tendenciaBienestar(db, sel.mes, 6, emp.id) : [];
 
   const porTema = new Map<string, FrozenQuestion[]>();
   for (const q of sel?.preguntas || []) porTema.set(q.topicNombre, [...(porTema.get(q.topicNombre) || []), q]);
@@ -147,6 +154,42 @@ export default async function PerfilEmpleado({
           <div className="min-w-0 space-y-8">
             {sel ? (
               <>
+                {sel.bienestarPreguntas && (
+                  <Panel title={<span>¿Cómo está? · <span className="first-letter:uppercase">{monthName(sel.mes, true)}</span></span>} aside={<span className="text-[13px] text-ink-3">Sin nota</span>}>
+                    {animo === undefined ? (
+                      <p className="px-5 py-4 text-[14px] text-ink-3">Todavía no termina de responder «¿Cómo estás?».</p>
+                    ) : (
+                      <div className="grid grid-cols-[minmax(0,1fr)] divide-y divide-line md:grid-cols-2 md:divide-x md:divide-y-0">
+                        <div className="px-5 py-5">
+                          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-2">
+                            <span className={`num text-[40px] leading-none font-medium tracking-[-0.05em] ${colorIndice(animo)}`}>{animo}</span>
+                            <NivelPill indice={animo} showValue={false} />
+                            <Cambio ahora={animo} antes={animoAntes} mesAntes={monthName(shiftMonth(sel.mes, -1))} />
+                          </div>
+                          <p className="mt-2 text-[14px] leading-relaxed text-ink-2">{NIVEL[nivelBienestar(animo)].consejo}</p>
+                          {animoTrend.filter((p) => p.promedio !== null).length > 1 && (
+                            <div className="mt-5">
+                              <TrendChart points={animoTrend} min={CORTE_BAJO} minLabel={`Bajo ${CORTE_BAJO}`} what="bienestar" />
+                            </div>
+                          )}
+                        </div>
+                        <ul className="divide-y divide-line">
+                          {sel.bienestarPreguntas.map((q) => {
+                            const v = sel.bienestar?.[q.id];
+                            const malo = v !== undefined && (q.invertida ? v >= 4 : v <= 1);
+                            return (
+                              <li key={q.id} className="flex items-start justify-between gap-4 px-5 py-2.5">
+                                <span className="text-[14px] leading-snug text-ink">{q.texto}</span>
+                                <span className={`shrink-0 text-right text-[13px] ${malo ? 'font-medium text-bad' : 'text-ink-2'}`}>{v === undefined ? '—' : ESCALA[opcionDePuntaje(v)]}</span>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    )}
+                  </Panel>
+                )}
+
                 <Panel
                   title={<span className="first-letter:uppercase">Respuestas de {monthName(sel.mes, true)}</span>}
                   aside={<ReopenAttempt key={sel.id} intentoId={sel.id} mesLabel={monthName(sel.mes)} />}

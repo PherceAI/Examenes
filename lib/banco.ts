@@ -75,6 +75,60 @@ export const PREGUNTAS_INICIALES: Question[] = SEEDS.map(([topicId, texto, ops, 
   activa: true,
 }));
 
+// ───────────── Paquetes que se agregan después del banco v1 ─────────────
+// Cada paquete se suma una sola vez a la base (también a la de producción, que ya tiene datos).
+// Si Gerencia después borra o edita un tema del paquete, no se vuelve a agregar.
+
+export interface Paquete {
+  id: string;
+  /** Sus temas van antes de todos los demás (si no, al final). */
+  alInicio?: boolean;
+  temas: Omit<Topic, 'orden'>[];
+  preguntas: Question[];
+}
+
+const preguntasDe = (prefijo: string, seeds: Seed[]): Question[] =>
+  seeds.map(([topicId, texto, ops, correcta], i) => ({
+    id: `${prefijo}${String(i + 1).padStart(2, '0')}`,
+    topicId,
+    tipo: ops === 'sino' ? 'sino' : 'multiple',
+    texto,
+    opciones: ops === 'sino' ? [...SI_NO] : ops,
+    correcta,
+    activa: true,
+  }));
+
+// Dic 2026. Fuentes: acta de inspección de ARCSA del 3 feb 2026 (FI-B.5.1.5-ALI-01-03, lo que se
+// marcó como incumplido) y el Reglamento de Higiene y Seguridad del hotel (oct 2025). Para todo el personal.
+const SEEDS_ARCSA: Seed[] = [
+  // Control sanitario (ARCSA)
+  ['t-arcsa', '¿Cómo debe ser la ropa de trabajo de quien manipula alimentos?', ['Limpia y de color claro', 'De cualquier color, si está limpia', 'La ropa de calle, cubierta con un mandil'], 0], // acta 4.3.1, hallazgo 13
+  ['t-arcsa', '¿Cómo deben estar los basureros de la cocina y del restaurante?', ['Con tapa, con funda e identificados por tipo de desecho', 'Destapados, para botar más rápido', 'Con funda, aunque no tengan tapa'], 0], // 4.2.4, 4.1.13, hallazgo 9
+  ['t-arcsa', 'Los alimentos y productos de la bodega se guardan:', ['En el piso, si están en su caja', 'Sobre estantes o tarimas, separados del piso, las paredes y el techo', 'En el vestidor del personal si falta espacio'], 1], // 4.1.17, 4.1.19, 5.2.9
+  ['t-arcsa', 'Ve óxido en una nevera, hielo acumulado en el congelador o señales de plagas. ¿Qué hace?', ['Nada, eso le toca a mantenimiento', 'Avisa de inmediato a su jefe para que se limpie, se repare o se fumigue', 'Lo tapa para que no se vea en la inspección'], 1], // hallazgos 1, 2, 11; 4.1.3, 4.2
+  ['t-arcsa', 'ARCSA revisa los registros de limpieza y desinfección. ¿Basta con que la cocina se vea limpia, aunque no se anote nada?', 'sino', 1], // 4.1.8, hallazgo 7
+  ['t-arcsa', '¿Qué pide ARCSA a quienes manipulan alimentos?', ['Capacitación en manipulación de alimentos (Buenas Prácticas), con su certificado', 'Solo experiencia en cocina', 'Nada, si el jefe de cocina está capacitado'], 0], // 4.3.3, 4.3.4, hallazgo 14
+  // Seguridad y emergencias (Reglamento de Higiene y Seguridad)
+  ['t-seguridad', 'Una señal de color verde indica:', ['Una prohibición', 'Salida de emergencia, zona segura o primeros auxilios', 'Peligro o precaución'], 1], // art. 56
+  ['t-seguridad', 'Durante una emergencia, ¿se puede usar el ascensor para evacuar?', 'sino', 1], // art. 68 e
+  ['t-seguridad', 'Las salidas de emergencia deben estar siempre:', ['Cerradas con llave para evitar robos', 'Señalizadas y libres de obstáculos', 'Con cajas, si falta espacio en la bodega'], 1], // art. 68 b
+  ['t-seguridad', 'Ve un cable pelado, una fuga o un piso mojado sin señal. ¿Qué hace?', ['Sigue trabajando, no es su área', 'Informa de inmediato a su jefe', 'Espera a que alguien más lo reporte'], 1], // arts. 6 e, 7 d
+  ['t-seguridad', 'Si hay un peligro inminente para su vida o su salud, ¿tiene derecho a detener su trabajo?', 'sino', 0], // art. 9 e
+  ['t-seguridad', 'El equipo de protección que entrega el hotel (guantes, calzado antideslizante, mascarilla):', ['Se usa solo cuando viene un inspector', 'Debe usarlo bien y cuidarlo', 'Puede llevarlo a casa para otros usos'], 1], // art. 7 c
+];
+
+export const PAQUETES: Paquete[] = [
+  {
+    id: 'arcsa-2026-12',
+    alInicio: true, // pedido de Gerencia: ARCSA y seguridad primero
+    temas: [
+      {id: 't-arcsa', nombre: 'Control sanitario (ARCSA)', puestos: []},
+      {id: 't-seguridad', nombre: 'Seguridad y emergencias', puestos: []},
+    ],
+    preguntas: preguntasDe('arcsa', SEEDS_ARCSA),
+  },
+];
+
 export const AUTOEVAL_INICIAL: SelfEvalQuestion[] = [
   '¿En este mes ha cometido alguna falta considerada grave?',
   '¿Ha llegado puntualmente al trabajo?',

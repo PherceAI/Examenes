@@ -19,6 +19,8 @@ Monthly staff exam for Hotel Zeus, Riobamba. Employees answer on their phones fr
 - When an exam starts, its questions are frozen. Editing the bank afterwards does not change that exam's grade.
 - The correct answer is never sent to the phone. The server grades on submit.
 - Each answer is saved as soon as it is tapped.
+- The exam opens with «¿Cómo estás?» (lib/bienestar.ts): the WHO-5 well-being index (5 items, 0–100) plus 3 work items, not scored. Gerencia sees the team average, each person's trend and a "Para conversar" list (50 or less is low, 28 or less very low). It is not a diagnosis and must not be used to sanction.
+- New question packs (PAQUETES in lib/banco.ts) are added once to an existing database on read, after the last topic (or before the first, with `alInicio`). If Gerencia deletes a pack topic it does not come back. Pack `arcsa-2026-12`: "Control sanitario (ARCSA)" and "Seguridad y emergencias", 6 questions each, for everyone, first in the exam right after «¿Cómo estás?» (sources: the ARCSA inspection of 3 Feb 2026 and the hotel's Reglamento de Higiene y Seguridad, Oct 2025).
 
 ## Local development
 

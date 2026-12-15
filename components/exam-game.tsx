@@ -2,17 +2,18 @@
 
 import {useEffect, useMemo, useRef, useState, useTransition} from 'react';
 import Link from 'next/link';
-import {Check, Flame, LoaderCircle, RotateCw, Star, ThumbsDown, ThumbsUp, Volume2, VolumeX, X} from 'lucide-react';
+import {Check, Flame, Heart, LoaderCircle, RotateCw, Star, ThumbsDown, ThumbsUp, Volume2, VolumeX, X} from 'lucide-react';
 import {enviarExamen, guardarRespuesta} from '@/app/actions';
+import {puntajeDeOpcion} from '@/lib/bienestar';
 import {initials} from '@/lib/exam';
 import {pointsFor, RACHA_BONO} from '@/lib/game';
 import type {AreaId, QuestionType} from '@/lib/types';
 
 export interface GameStep {
-  kind: 'pregunta' | 'autoeval';
+  kind: 'pregunta' | 'autoeval' | 'bienestar';
   id: string;
   seccion: string;
-  tipo: QuestionType;
+  tipo: QuestionType | 'escala';
   texto: string;
   opciones: string[];
   /** Ya respondida: lo elegido y, si tiene nota, la correcta. */
@@ -26,7 +27,7 @@ interface Companero {
 }
 
 type Screen =
-  | {kind: 'tema'; seccion: string; temaIdx: number; first: number; count: number; autoeval: boolean}
+  | {kind: 'tema'; seccion: string; temaIdx: number; first: number; count: number; parte: GameStep['kind']; num: number}
   | {kind: 'paso'; step: number}
   | {kind: 'voto'}
   | {kind: 'fin'};
@@ -79,14 +80,15 @@ export function ExamGame({
 }) {
   const hasVote = companeros.length > 0;
 
-  // Pantallas en orden: intro de cada tema → sus preguntas → … → sobre ti → voto → fin.
+  // Pantallas en orden: ¿cómo estás? → intro de cada tema → sus preguntas → … → sobre ti → voto → fin.
   const screens = useMemo<Screen[]>(() => {
     const out: Screen[] = [];
     let temaIdx = 0;
+    let num = 0;
     steps.forEach((s, i) => {
       if (i === 0 || steps[i - 1].seccion !== s.seccion) {
         const count = steps.slice(i).findIndex((x) => x.seccion !== s.seccion);
-        out.push({kind: 'tema', seccion: s.seccion, temaIdx: temaIdx++, first: i, count: count < 0 ? steps.length - i : count, autoeval: s.kind === 'autoeval'});
+        out.push({kind: 'tema', seccion: s.seccion, temaIdx: temaIdx++, first: i, count: count < 0 ? steps.length - i : count, parte: s.kind, num: s.kind === 'pregunta' ? ++num : 0});
       }
       out.push({kind: 'paso', step: i});
     });
@@ -180,7 +182,10 @@ export function ExamGame({
         play(ok ? 'ok' : 'bad');
         if (!ok) navigator.vibrate?.(80);
       } else {
-        const res = await guardarRespuesta('autoeval', step.id, selected === 0);
+        const res =
+          step.kind === 'bienestar'
+            ? await guardarRespuesta('bienestar', step.id, puntajeDeOpcion(selected))
+            : await guardarRespuesta('autoeval', step.id, selected === 0);
         if (res.error) {
           setError(res.error);
           return;
@@ -274,13 +279,15 @@ export function ExamGame({
         {cur.kind === 'tema' && (
           <section key={`t-${screen}`} className="pop-in flex flex-1 flex-col">
             <p className="text-[15px] font-medium text-accent">
-              {cur.autoeval ? 'Última parte' : `Tema ${cur.temaIdx + 1} de ${temas.filter((t) => !t.autoeval).length}`}
+              {cur.parte === 'bienestar' ? 'Antes de empezar' : cur.parte === 'autoeval' ? 'Última parte' : `Tema ${cur.num} de ${temas.filter((t) => t.parte === 'pregunta').length}`}
             </p>
             <h1 className="mt-1.5 text-[34px] leading-[1.05] font-semibold tracking-[-0.04em] text-ink text-balance">{cur.seccion}</h1>
             <p className="mt-3 text-[16px] leading-relaxed text-ink-2">
-              {cur.autoeval
-                ? `${cur.count} preguntas sobre cómo trabajas. No tienen nota: responde con sinceridad.`
-                : `${cur.count} preguntas. Cada acierto suma ${pointsFor(1)} puntos y, desde el tercero seguido, ${pointsFor(RACHA_BONO)}.`}
+              {cur.parte === 'bienestar'
+                ? `${cur.count} preguntas sobre cómo te has sentido en las últimas dos semanas. No tienen nota y no hay respuestas malas: nos ayudan a cuidar al equipo. Solo las ve Gerencia.`
+                : cur.parte === 'autoeval'
+                  ? `${cur.count} preguntas sobre cómo trabajas. No tienen nota: responde con sinceridad.`
+                  : `${cur.count} preguntas. Cada acierto suma ${pointsFor(1)} puntos y, desde el tercero seguido, ${pointsFor(RACHA_BONO)}.`}
             </p>
 
             <ol className="mt-8 space-y-1" aria-label="Temas de la lección">
@@ -300,12 +307,20 @@ export function ExamGame({
                       }`}
                       aria-hidden
                     >
-                      {complete ? <Check className="h-5 w-5" strokeWidth={3} /> : now ? <Star className="h-5 w-5 fill-white" /> : <span className="text-[14px] font-semibold">{t.temaIdx + 1}</span>}
+                      {complete ? (
+                        <Check className="h-5 w-5" strokeWidth={3} />
+                      ) : t.parte === 'bienestar' ? (
+                        <Heart className={`h-5 w-5 ${now ? 'fill-white' : ''}`} />
+                      ) : now ? (
+                        <Star className="h-5 w-5 fill-white" />
+                      ) : (
+                        <span className="text-[14px] font-semibold">{t.parte === 'pregunta' ? t.num : t.temaIdx + 1}</span>
+                      )}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className={`block truncate text-[15px] ${now ? 'font-semibold text-ink' : complete ? 'text-ink' : 'text-ink-3'}`}>{t.seccion}</span>
                       <span className="block text-[13px] text-ink-3">
-                        {complete ? (t.autoeval ? 'Listo' : `${hits} de ${t.count} correctas`) : `${t.count} preguntas`}
+                        {complete ? (t.parte !== 'pregunta' ? 'Listo' : `${hits} de ${t.count} correctas`) : `${t.count} preguntas${t.parte === 'bienestar' ? ', sin nota' : ''}`}
                       </span>
                     </span>
                   </li>
@@ -320,8 +335,15 @@ export function ExamGame({
           <section key={`p-${cur.step}`} className="slide-in flex flex-1 flex-col">
             <p className="text-[14px] font-medium text-ink-3">{step.seccion}</p>
             <h1 className="mt-2 text-[24px] leading-[1.22] font-semibold tracking-[-0.03em] text-ink text-pretty sm:text-[28px]">{step.texto}</h1>
+            {step.kind === 'bienestar' && <p className="mt-2 text-[15px] text-ink-3">Piensa en las últimas dos semanas.</p>}
 
-            {step.tipo === 'sino' ? (
+            {step.tipo === 'escala' ? (
+              <div className="mt-6 space-y-2.5" role="radiogroup" aria-label={step.texto}>
+                {step.opciones.map((op, i) => (
+                  <Choice key={i} i={i} label={op} step={step} result={result} selected={selected} onPick={(v) => (setSelected(v), play('tap'))} />
+                ))}
+              </div>
+            ) : step.tipo === 'sino' ? (
               <div className="mt-8 grid grid-cols-2 gap-3" role="radiogroup" aria-label={step.texto}>
                 {step.opciones.map((op, i) => (
                   <Choice key={i} i={i} label={op} big step={step} result={result} selected={selected} onPick={(v) => (setSelected(v), play('tap'))} />
@@ -430,7 +452,7 @@ export function ExamGame({
               ) : (
                 <button type="button" onClick={check} disabled={selected === null || checking} className="btn-game btn-game-accent w-full">
                   {checking && <LoaderCircle className="h-5 w-5 animate-spin" aria-hidden />}
-                  {step?.kind === 'autoeval' ? 'Continuar' : 'Comprobar'}
+                  {step?.kind === 'pregunta' ? 'Comprobar' : 'Continuar'}
                 </button>
               ))}
             {cur.kind === 'voto' && (
@@ -474,6 +496,25 @@ function Choice({
   const on = result ? result.elegida === i : selected === i;
   const state = isRight ? 'tile-ok' : isWrongPick ? 'tile-bad' : graded ? 'tile-dim' : on ? 'tile-on' : '';
   const Icon = step.tipo === 'sino' ? (i === 0 ? ThumbsUp : ThumbsDown) : null;
+
+  if (step.tipo === 'escala') {
+    // Escala de frecuencia: sin letras ni respuesta correcta.
+    return (
+      <button
+        type="button"
+        role="radio"
+        aria-checked={on}
+        disabled={!!result}
+        onClick={() => onPick(i)}
+        className={`tile flex min-h-[54px] w-full items-center gap-3.5 px-4 py-2.5 text-left ${on ? 'tile-on' : ''}`}
+      >
+        <span aria-hidden className="tile-key grid h-6 w-6 shrink-0 place-items-center rounded-full border-2">
+          {on && <span className="h-2 w-2 rounded-full bg-white" />}
+        </span>
+        <span className="flex-1 text-[16px] leading-snug">{label}</span>
+      </button>
+    );
+  }
 
   return (
     <button

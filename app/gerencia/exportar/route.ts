@@ -2,6 +2,7 @@ import {NextResponse, type NextRequest} from 'next/server';
 import {isManager} from '@/lib/auth';
 import {readDb} from '@/lib/db';
 import {areaById} from '@/lib/areas';
+import {indiceBienestar} from '@/lib/bienestar';
 import {examWindow} from '@/lib/exam';
 import {statusLabel} from '@/components/ui';
 import {monthRows} from '@/lib/stats';
@@ -20,7 +21,7 @@ export async function GET(req: NextRequest) {
     const s = v === undefined || v === null ? '' : String(v);
     return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  const header = ['Empleado', 'Cédula', 'Área', 'Puesto', 'Estado', 'Nota', ...temas.map((t) => t.nombre), 'Autoevaluaciones contradichas', 'Votos más amable', 'Vinos', 'Calificación clientes'];
+  const header = ['Empleado', 'Cédula', 'Área', 'Puesto', 'Estado', 'Nota', ...temas.map((t) => t.nombre), 'Autoevaluaciones contradichas', 'Bienestar (0 a 100)', 'Votos más amable', 'Vinos', 'Calificación clientes'];
   const lines = rows.map((r) => {
     const a = r.attempt?.enviado ? r.attempt : undefined;
     const p = db.premios.find((x) => x.mes === mes && x.empleadoId === r.emp.id);
@@ -36,6 +37,7 @@ export async function GET(req: NextRequest) {
         return s ? `${s.aciertos} de ${s.total}` : ''; // "3/6" Excel lo convertiría en fecha
       }),
       r.attempt ? Object.keys(r.attempt.contradicciones).length : '',
+      indiceBienestar(r.attempt),
       votos.get(r.emp.id) || 0,
       p?.vinos,
       p?.calificacionClientes === undefined ? '' : String(p.calificacionClientes).replace('.', ','),

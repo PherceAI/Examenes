@@ -85,7 +85,7 @@ export function GradeColumns({buckets, min}: {buckets: {label: string; desde: nu
 
 /** Línea del promedio mensual con la nota mínima como referencia.
  *  Las formas van en SVG estirable; textos y puntos en HTML para que no se achiquen en el teléfono. */
-export function TrendChart({points, min}: {points: TrendPoint[]; min: number}) {
+export function TrendChart({points, min, minLabel, what = 'promedio'}: {points: TrendPoint[]; min: number; minLabel?: string; what?: string}) {
   const vals = points.map((p) => p.promedio).filter((v): v is number => v !== null);
   const lo = Math.max(0, Math.floor((Math.min(min, ...vals) - 10) / 10) * 10);
   const hi = 100;
@@ -142,7 +142,7 @@ export function TrendChart({points, min}: {points: TrendPoint[]; min: number}) {
             ))}
           </svg>
           <span className="absolute right-0 -translate-y-full pb-0.5 text-[11.5px] text-bad" style={{top: `${yp(min)}%`}}>
-            Mínima {min}
+            {minLabel ?? `Mínima ${min}`}
           </span>
           {points.map((p, i) =>
             p.promedio === null ? null : (
@@ -150,7 +150,7 @@ export function TrendChart({points, min}: {points: TrendPoint[]; min: number}) {
                 key={p.mes}
                 className="group absolute grid h-7 w-7 -translate-x-1/2 -translate-y-1/2 place-items-center"
                 style={{left: `${xp(i)}%`, top: `${yp(p.promedio)}%`}}
-                title={`${monthName(p.mes, true)}: promedio ${p.promedio}, rindieron ${p.rindieron} de ${p.total}`}
+                title={`${monthName(p.mes, true)}: ${what} ${p.promedio}, respondieron ${p.rindieron} de ${p.total}`}
               >
                 <span className="h-2.5 w-2.5 rounded-full bg-accent ring-2 ring-paper transition-transform group-hover:scale-150" />
                 {i === lastIdx && (
